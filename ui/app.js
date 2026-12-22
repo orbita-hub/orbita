@@ -14,6 +14,7 @@ const I = {
   ext: svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
   share: svg('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>'),
   send: svg('<path d="M4 12l16-8-6 16-2.5-6.5z"/>'),
+  claude: svg('<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   side: svg('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>'),
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 2-2.1 3.2M12 17h.01"/>'),
@@ -32,7 +33,7 @@ const S = {
 };
 S.chat.prompts = {}; S.chat.pins = {};
 const EMOJI = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
-const PAGES = ['home', 'ai', 'projects', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
+const PAGES = ['home', 'ai', 'projects', 'chat', 'claude', 'subs', 'team', 'settings', 'guide'];
 const isMac = () => S.settings.platform === 'darwin';
 const mod = () => isMac() ? '⌘' : 'Ctrl';
 
@@ -46,7 +47,7 @@ function qrSvg(text, px = 220, ecc = 'M') {
 function phoneBox() {
   return `<div class="box stack phone-box" id="phone">
     <h2 style="margin:0">Orbita на телефоні</h2>
-    <div class="muted">Чат команди, готові запити й витрати — на телефоні. Прочитане спільне з комп’ютером.</div>
+    <div class="muted">Чат команди, перевірка й витрати — на телефоні. Прочитане спільне з комп’ютером.</div>
     <div class="qr-row">
       <div class="qr-step"><span class="n">1</span><b>Наведіть камеру телефона на код</b><span class="muted">Orbita на телефоні відкриється й підключиться сама — під вашою поштою ${esc(S.settings.email)}.</span><div id="phone-qr" class="qr-wrap"><div class="dim">Готую код…</div></div></div>
       <div class="qr-step"><span class="n">2</span><b>Додайте на екран телефона</b><span class="muted"><b>iPhone:</b> у Safari «Поділитися» → «На екран Домівка».<br><b>Android:</b> встановіть застосунок Orbita з сайту або в меню браузера «Встановити застосунок».</span></div>
@@ -151,10 +152,10 @@ function renderSide() {
   $('#side').innerHTML = `
     <div class="team-block"><div class="logo"><svg viewBox="0 0 1024 1024" width="38" height="38" aria-hidden="true"><rect width="1024" height="1024" rx="260" fill="#222852"/><g transform="translate(512 512)"><ellipse rx="300" ry="118" fill="none" stroke="#8b6cff" stroke-width="64" transform="rotate(-32)"/><ellipse rx="300" ry="118" fill="none" stroke="#3ddc97" stroke-width="64" transform="rotate(32)"/><circle r="96" fill="#ffb547"/></g></svg></div><div><div class="team-name">Orbita</div><div class="team-sub">${isAdmin() ? 'Адміністратор' : 'Команда'}</div></div></div>
     ${nav('home', I.home, 'Головна')}
-    ${nav('ai', I.spark, 'Чат із ШІ')}
+    ${nav('claude', I.claude, 'Claude Team')}
+    ${nav('ai', I.spark, 'Перевірка')}
     ${nav('projects', I.folder, 'Проєкти')}
     ${nav('chat', I.chat, 'Чат команди', un ? `<span class="pill">${un}</span><span class="badge-dot"></span>` : '')}
-    ${nav('prompts', I.book, 'Готові запити')}
     <div class="side-sep"></div>
     ${nav('subs', I.subs, 'Витрати')}
     ${isAdmin() ? nav('team', I.team, 'Команда') : ''}
@@ -178,7 +179,7 @@ function updateCard() {
 
 // ---------- верхня панель ----------
 function renderTop() {
-  const titles = { home: 'Головна', ai: 'Чат із ШІ', projects: 'Проєкти', chat: 'Чат команди', prompts: 'Готові запити', subs: 'Витрати', team: 'Команда', settings: 'Налаштування', guide: 'Довідка' };
+  const titles = { home: 'Головна', ai: 'Перевірка', projects: 'Проєкти', chat: 'Чат команди', claude: 'Claude Team', subs: 'Витрати', team: 'Команда', settings: 'Налаштування', guide: 'Довідка' };
   $('#top').innerHTML = `<div class="top-title">${S.settings.email ? titles[S.state.current] || 'Orbita' : 'Orbita'}</div><span class="grow"></span>
     ${S.settings.email && S.state.current === 'ai' ? `<button class="tb-btn" id="b-help" title="Помічник: спитайте, як щось зробити">${I.help}Помічник</button>` : ''}`;
   if ($('#b-help')) $('#b-help').onclick = () => openAssistant(!ASK.open);
@@ -191,7 +192,7 @@ function renderOnboarding() {
     $('#main').innerHTML = `
       <div class="onb"><div class="onb-card">
         <h1>Вітаємо в Orbita</h1>
-        <p class="lead">Claude, GPT і Gemini, які перевіряють роботу одне одного, і чат команди — в одному вікні. Налаштування займе пару хвилин.</p>
+        <p class="lead">Робоче місце команди на Claude Team: перевірка роботи силами GPT і Gemini, спільні проєкти й чат команди. Налаштування займе пару хвилин.</p>
         <div class="choice">
           <div class="box" data-mode="member">${I.chat}<div class="t">Я працівник</div><div class="muted">Адміністратор надіслав мені код запрошення.</div></div>
           <div class="box" data-mode="admin">${I.team}<div class="t">Я адміністратор</div><div class="muted">Створюю команду й додаю колег. Обирає одна людина в команді.</div></div>
@@ -242,10 +243,11 @@ function renderHome() {
       <section class="hero">
         <div class="date">${esc(date[0].toUpperCase() + date.slice(1))}</div>
         <h1>${hi}, ${esc((S.settings.name || '').split(' ')[0] || 'колего')}</h1>
-        <p class="lead">${ok.length ? `Готові до роботи: ${ok.map(p => PROV[p].name).join(', ')}. Дайте завдання одній нейромережі — інші перевірять.` : isAdmin() ? 'Почніть із ключів нейромереж: без них Claude, GPT і Gemini не відповідатимуть.' : 'Адміністратор ще підключає нейромережі. Чат команди вже працює.'}
+        <p class="lead">Працюйте в Claude, а важливе перевіряйте тут: GPT і Gemini знайдуть помилки, Claude виправить. ${ok.length ? `Підключено: ${ok.map(p => PROV[p].name).join(', ')}.` : isAdmin() ? 'Для перевірки додайте ключі нейромереж.' : 'Адміністратор ще підключає перевірку. Чат команди вже працює.'}
           ${chatReady() && onlineN ? ` Зараз онлайн: ${onlineN} з команди.` : ''}</p>
         <div class="actions">
-          ${!ok.length && isAdmin() ? `<button class="btn" id="h-keys">Додати ключі нейромереж</button>` : `<button class="btn" id="h-ai">${I.spark}Нове завдання для ШІ</button>`}
+          <button class="btn" data-href="https://claude.ai/new">${I.claude}Відкрити Claude</button>
+          ${!ok.length && isAdmin() ? `<button class="btn ghost" id="h-keys">Додати ключі нейромереж</button>` : `<button class="btn ghost" id="h-ai">${I.spark}Перевірити текст</button>`}
           <button class="btn ghost" id="h-chat">${I.chat}Написати команді</button>
           ${isAdmin() && setupSteps().some(x => !x.done) ? `<button class="btn ghost" data-go="guide:setup">Повне налаштування: ${setupSteps().filter(x => x.done).length} з ${setupSteps().length}</button>` : ''}
           <button class="btn ghost" id="h-guide">${I.help}Як усе працює</button>
@@ -270,23 +272,19 @@ function renderHome() {
         </div>
         ${phoneDone() ? '' : `<div class="box stack phone-nudge">
           <h2 style="margin:0">Orbita на телефоні</h2>
-          <div class="muted">Чат команди й готові запити — на телефоні. Наведіть камеру на QR-код у налаштуваннях.</div>
+          <div class="muted">Чат команди, проєкти й перевірка — на телефоні. Наведіть камеру на QR-код у налаштуваннях.</div>
           <div class="row" style="flex-wrap:wrap"><button class="btn small" id="h-phone">Підключити телефон</button><button class="btn ghost small" id="h-phone-ok">Уже зроблено</button></div>
         </div>`}
       </aside>
 
-      <div class="box task-box">
-        <h2>Що потрібно зробити?</h2>
-        <div id="h-tasks"></div>
-      </div>
 
       <div class="below">
         <div class="box">
-          <h2>Останні розмови з ШІ</h2>
+          <h2>Останні перевірки</h2>
           ${recent.length ? `<div class="feed">${recent.map(c => `
             <div class="feed-item" data-conv="${esc(c.id)}"><span class="pdot big" style="background:${(PROV[c.author] || PROV.claude).color}"></span><div style="min-width:0">
               <div class="hd"><b>${esc(c.title)}</b><span>${esc(dayLabel(c.updated))}, ${esc(hm(c.updated))}</span></div></div></div>`).join('')}</div>`
-            : `<div class="empty">Тут з’являться ваші розмови з ШІ.</div>`}
+            : `<div class="empty">Тут з’являться ваші перевірки.</div>`}
         </div>
         <div class="box">
           <h2>Останнє в чаті команди</h2>
@@ -305,7 +303,7 @@ function renderHome() {
   $('#h-guide').onclick = () => openGuide('start');
   if ($('#h-phone')) $('#h-phone').onclick = () => { S.goPhone = true; hub.open('settings'); };
   if ($('#h-phone-ok')) $('#h-phone-ok').onclick = () => { try { localStorage.setItem('orbita-phone-done', '1'); } catch {} renderHome(); };
-  renderTaskPicker($('#h-tasks'));
+  $$('.hero [data-href]').forEach(b => b.onclick = () => { lsSet('orbita-claude-opened', '1'); hub.openLink(b.dataset.href); });
   bindActions($('.hero'));
   if ($('#h-setup')) $('#h-setup').onclick = () => hub.open('settings');
   $$('[data-dm]').forEach(p => p.onclick = () => { S.target = 'dm:' + p.dataset.dm; hub.open('chat'); });
@@ -537,62 +535,47 @@ function richText(t, q) {
   return h;
 }
 
-// ---------- промпти ----------
-function renderPrompts() {
-  if (!chatReady()) {
-    $('#main').innerHTML = `<div class="page"><h1>Готові запити</h1><p class="lead">Шаблони вдалих запитів до ШІ, спільні для всієї команди. Запрацюють, щойно підключиться чат команди.</p>
-      <div style="margin-top:20px"><button class="btn" id="pp-set">Відкрити налаштування</button></div></div>`;
-    $('#pp-set').onclick = () => hub.open('settings'); return;
-  }
-  const q = S.promptQuery.trim().toLowerCase();
-  const list = Object.entries(S.chat.prompts || {}).map(([id, p]) => ({ id, ...p }))
-    .filter(p => !q || [p.title, p.text, p.tags].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => (b.uses || 0) - (a.uses || 0) || (b.ts || 0) - (a.ts || 0));
-  const ed = S.editing;
+// ---------- Claude Team ----------
+const CLAUDE_LINKS = {
+  chat: 'https://claude.ai/new', projects: 'https://claude.ai/projects', download: 'https://claude.com/download',
+  pricing: 'https://claude.com/pricing', console: 'https://platform.claude.com/settings/keys', billing: 'https://platform.claude.com/spending/billing',
+  credits: 'https://support.claude.com/en/articles/17154008',
+};
+function renderClaude() {
+  const st = AI.status || {}, admin = isAdmin();
+  const hasClaude = !!(st.providers && st.providers.claude && st.providers.claude.hasKey);
+  const card = (icon, t, d, href, btn) => `<div class="box cl-card">${icon}<h2>${t}</h2><p class="muted">${d}</p><button class="btn ghost small" data-href="${href}">${btn}</button></div>`;
   $('#main').innerHTML = `
-    <div class="page">
-      <h1>Готові запити</h1>
-      <p class="lead">Запит до ШІ добре спрацював? Збережіть його тут — і будь-хто з команди скористається ним одним кліком. Найпопулярніші вгорі.</p>
-      ${ed ? `<div class="box editor" style="margin-top:22px">
-          <h2 style="margin:0">${ed.id ? 'Змінити запит' : 'Новий запит'}</h2>
-          <input id="e-title" placeholder="Назва, наприклад «Аналіз конкурентів»" value="${esc(ed.title || '')}">
-          <textarea id="e-text" placeholder="Текст запиту. Те, що щоразу змінюється, беріть у квадратні дужки: [назва компанії]">${esc(ed.text || '')}</textarea>
-          <input id="e-tags" placeholder="Теги через кому: маркетинг, листи" value="${esc(ed.tags || '')}">
-          <div class="row"><button class="btn" id="e-save">Зберегти</button><button class="btn ghost" id="e-cancel">Скасувати</button></div>
-        </div>` : ''}
-      <div class="prompts-top"><input id="pp-q" placeholder="Пошук запитів" value="${esc(S.promptQuery)}">${ed ? '' : `<button class="btn" id="pp-new">${I.plus}Новий запит</button>`}</div>
-      ${list.length ? `<div class="prompt-grid">${list.map(p => `
-        <div class="box prompt">
-          <h2 style="margin:0">${esc(p.title)}</h2>
-          <div class="tx">${esc(p.text)}</div>
-          ${p.tags ? `<div class="tags">${p.tags.split(',').map(t => t.trim()).filter(Boolean).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
-          <div class="meta">${esc(p.name || nameOf(p.author))}${p.uses ? `, використано ${p.uses} раз` : ''}</div>
-          <div class="row">
-            <button class="btn small" data-use="${esc(p.id)}">Використати</button>
-            <button class="btn ghost small" data-copy="${esc(p.id)}">Копіювати</button>
-            ${p.author === me() || isAdmin() ? `<button class="btn ghost small" data-edit="${esc(p.id)}">Змінити</button><button class="btn danger small" data-del="${esc(p.id)}">Видалити</button>` : ''}
-          </div>
-        </div>`).join('')}</div>`
-      : `<div class="empty" style="margin-top:20px">${q ? 'Нічого не знайдено' : 'Поки порожньо. Додайте перший запит — наприклад, ваш найкращий запит для листів клієнтам.'}</div>`}
+    <div class="page claude-page">
+      <h1>Claude Team</h1>
+      <p class="lead">Уся щоденна робота з ШІ йде в Claude за підпискою команди — фіксована сума на місяць. Orbita додає те, чого в Claude немає: незалежну перевірку від GPT і Gemini, проєкти з ділянками для кожного й чат команди.</p>
+      <div class="row" style="margin:18px 0 26px;flex-wrap:wrap"><button class="btn" data-href="${CLAUDE_LINKS.chat}">${I.claude}Відкрити Claude</button><button class="btn ghost" data-href="${CLAUDE_LINKS.download}">Завантажити застосунок Claude</button></div>
+      <div class="cl-grid">
+        ${card(I.chat, 'Чат і файли', 'Питання, листи, документи, таблиці, PDF і фото. Усе — у Claude, Orbita для цього більше не потрібна.', CLAUDE_LINKS.chat, 'Новий чат')}
+        ${card(I.folder, 'Проєкти Claude', 'Спільні проєкти з файлами й інструкціями: колеги працюють з одними матеріалами.', CLAUDE_LINKS.projects, 'Відкрити проєкти')}
+        ${card(I.gear, 'Застосунок на комп’ютері', 'Claude працює з файлами й програмами на комп’ютері — те, що раніше робив агент Orbita.', CLAUDE_LINKS.download, 'Завантажити')}
+        ${card(I.spark, 'Перевірка в Orbita', 'Важливий текст із Claude вставте в «Перевірку»: GPT і Gemini знайдуть помилки, Claude виправить.', '#check', 'Перевірити текст')}
+      </div>
+      <div class="box stack" style="margin-top:22px">
+        <h2 style="margin:0">Як ділимо роботу</h2>
+        <div class="cl-split">
+          <div><b>У Claude</b><span>Пишемо, рахуємо, аналізуємо, працюємо з файлами й програмами.</span></div>
+          <div><b>В Orbita</b><span>Перевіряємо важливе силами GPT і Gemini, збираємо спільні документи з ділянок, спілкуємося командою.</span></div>
+        </div>
+      </div>
+      ${admin ? `<div class="box stack" style="margin-top:22px" id="cl-setup">
+        <h2 style="margin:0">Налаштування для адміністратора</h2>
+        <ol class="cl-steps">
+          <li><b>Оформіть Claude Team</b> і запросіть колег. Місце Standard — $25 на місяць ($20 при оплаті за рік), Premium — $125 ($100 за рік). <button class="link" data-href="${CLAUDE_LINKS.pricing}">Тарифи</button></li>
+          <li><b>Прив’яжіть організацію Console</b>: у Claude відкрийте налаштування організації → Billing → API credits → «Link organization». Туди щомісяця приходять кредити: $20 за кожне місце Standard і $100 за Premium (разом не більше $500). <button class="link" data-href="${CLAUDE_LINKS.credits}">Докладніше</button></li>
+          <li><b>Створіть ключ API</b> у прив’язаній організації Console і вставте його в Orbita як ключ Claude. <button class="link" data-href="${CLAUDE_LINKS.console}">Ключі в Console</button> ${hasClaude ? '<span class="chip mint">Ключ Claude додано</span>' : '<button class="btn small" id="cl-keys">Додати ключі</button>'}</li>
+          <li><b>Додайте ключі GPT і Gemini</b> — вони перевіряють і оплачуються окремо, за фактом.</li>
+        </ol>
+        <div class="pj-note">Коли кредити Team на місяць закінчаться, Claude в Orbita зупиниться до наступного місяця — понад абонплату нічого не спишеться, якщо самі не докупите кредити. Баланс видно в <button class="link" data-href="${CLAUDE_LINKS.billing}">Console → Billing</button>.</div>
+      </div>` : ''}
     </div>`;
-  const qi = $('#pp-q');
-  qi.oninput = () => { S.promptQuery = qi.value; const pos = qi.selectionStart; renderPrompts(); const n = $('#pp-q'); n.focus(); n.setSelectionRange(pos, pos); };
-  if ($('#pp-new')) $('#pp-new').onclick = () => { S.editing = {}; renderPrompts(); $('#e-title').focus(); };
-  if (ed) {
-    $('#e-cancel').onclick = () => { S.editing = null; renderPrompts(); };
-    $('#e-save').onclick = (e) => act(e.currentTarget, async () => {
-      await hub.promptSave({ id: ed.id, title: $('#e-title').value, text: $('#e-text').value, tags: $('#e-tags').value });
-      S.editing = null; toast('Запит збережено'); renderPrompts();
-    });
-  }
-  const byId = (id) => ({ id, ...S.chat.prompts[id] });
-  $$('[data-use]').forEach(b => b.onclick = () => act(b, async () => {
-    await hub.promptUse({ id: b.dataset.use, text: byId(b.dataset.use).text });
-    toast('Запит у полі чату з ШІ. Замініть [дужки] і натисніть Enter');
-  }));
-  $$('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard.writeText(byId(b.dataset.copy).text); toast('Скопійовано'); });
-  $$('[data-edit]').forEach(b => b.onclick = () => { S.editing = byId(b.dataset.edit); renderPrompts(); });
-  $$('[data-del]').forEach(b => b.onclick = () => { if (confirm('Видалити цей запит для всієї команди?')) act(b, async () => { await hub.promptDelete(b.dataset.del); toast('Запит видалено'); }); });
+  $$('.claude-page [data-href]').forEach(b => b.onclick = () => { if (b.dataset.href === '#check') return newConv(); if (/claude\.(ai|com)\/(new|download)/.test(b.dataset.href)) lsSet('orbita-claude-opened', '1'); hub.openLink(b.dataset.href); });
+  if ($('#cl-keys')) $('#cl-keys').onclick = () => { S.goKeys = true; hub.open('settings'); };
 }
 
 // ---------- витрати ----------
@@ -607,7 +590,7 @@ function renderSubs() {
   $('#main').innerHTML = `
     <div class="page">
       <h1>Витрати</h1>
-      <p class="lead">Нейромережі оплачуються за фактом: кожна відповідь коштує частки цента. ${admin ? 'Рахунки — на компанію, ви бачите витрати всієї команди.' : 'Платить компанія, вам нічого платити не треба — лише тримайтеся денного ліміту.'}</p>
+      <p class="lead">Claude Team — фіксована абонплата за місця, і Claude в Orbita працює з кредитів, що входять у підписку. За фактом оплачуються лише GPT і Gemini, коли вони перевіряють, — частки цента за раз. ${admin ? 'Ви бачите витрати всієї команди.' : 'Платить компанія, вам нічого платити не треба — лише тримайтеся денного ліміту.'}</p>
       <div class="grid2">
         <div class="box stack">
           <h2 style="margin:0">Сьогодні</h2>
@@ -620,10 +603,10 @@ function renderSubs() {
         </div>
         <div class="box stack">
           <h2 style="margin:0">Скільки коштує</h2>
-          <table class="mtable"><thead><tr><th>Рівень</th><th>Відповідь</th><th>З перевіркою</th></tr></thead><tbody>
+          <table class="mtable"><thead><tr><th>Рівень</th><th>Один варіант</th><th>Перевірка</th></tr></thead><tbody>
             ${tiers.map(t => `<tr><td><b>${TIER_LABEL[t]}</b><div class="dim" style="font-size:12.5px">${esc(TIER_HINT[t])}</div></td><td>${esc(money(avg(t, 4000, 1000)) || '—')}</td><td>${esc(money(avg(t, 24000, 6000)) || '—')}</td></tr>`).join('')}
           </tbody></table>
-          <div class="dim" style="font-size:12.5px">Орієнтовно, для відповіді на сторінку тексту. Великі файли й довгі розмови коштують більше: нейромережа щоразу перечитує всю розмову. Нова тема — нова розмова.</div>
+          <div class="dim" style="font-size:12.5px">Орієнтовно, для відповіді на сторінку тексту. Частина Claude списується з кредитів Team, тож реальні гроші йдуть лише на GPT і Gemini. Великі тексти й файли коштують більше.</div>
         </div>
       </div>
       ${admin ? adminUsage() : ''}
@@ -649,7 +632,7 @@ function adminUsage() {
       ${list.map(m => `<tr><td><div class="row">${avatar(m.email)}<div><div style="font-weight:700">${esc(m.name || m.email)}</div><div class="dim" style="font-size:12.5px">${esc(m.email)}</div></div></div></td>
         <td>${esc(money(m.today))}</td><td><b>${esc(money(m.cur.usd))}</b></td><td>${m.cur.n}</td></tr>`).join('')}
     </tbody></table>
-    <div class="dim" style="font-size:12.5px">Точні суми з рахунками — у кабінетах Anthropic, OpenAI і Google: Orbita рахує за опублікованими цінами, тож можлива різниця в кілька відсотків.</div>`}
+    <div class="dim" style="font-size:12.5px">Точні суми — у Console організації Claude Team (кредити) і в кабінетах OpenAI та Google: Orbita рахує за опублікованими цінами, тож можлива різниця в кілька відсотків.</div>`}
   </div>`;
 }
 
@@ -689,68 +672,8 @@ function renderTeam() {
 }
 
 // ---------- налаштування ----------
-function agentStateText() {
-  const a = S.agent || {};
-  if (!a.on) return '<span class="dim">Вимкнено на цьому комп’ютері</span>';
-  const st = { idle: 'Чекає на завдання', work: 'Працює', limit: 'Денний ліміт вичерпано', off: 'Вимкнено' }[a.state] || a.state;
-  return `<b>${esc(st)}</b>${a.task ? ` над «${esc(a.task.title)}» (${esc(a.task.project)})` : ''}${a.step ? `<div class="dim" style="font-size:12.5px">${esc(a.step)}</div>` : ''}<div class="dim" style="font-size:12.5px">Сьогодні витрачено $${(a.spent || 0).toFixed(2)}${a.daily ? ` з $${a.daily}` : ''}</div>`;
-}
-function agentSettings() {
-  const a = S.agent || {};
-  return `<div class="box form" style="max-width:none;grid-column:1/-1" id="agent">
-    <h2 style="margin:0">${I.spark}ШІ-агент</h2>
-    <div class="note">Увімкніть на окремому комп’ютері (наприклад, купленому для агента ноутбуці з Orbita). Агент сам бере ділянки проєктів, де «Хто» = «ШІ-агент», і виконує їх у власному вікні браузера та в папці ${esc(a.folder || '')}. Результат перевіряють GPT і Gemini, а потім людина. Оплат, надсилань, видалень і входу з паролями агент не робить — залишає це людині. Працює на Claude.</div>
-    <label class="chk"><input type="checkbox" id="ag-on" ${a.on ? 'checked' : ''}> Цей комп’ютер працює як ШІ-агент</label>
-    <div class="row" style="flex-wrap:wrap;gap:14px">
-      <label class="mini-l">Рівень<select class="mini-sel" id="ag-tier">${['econ', 'std', 'max'].map(t => `<option value="${t}" ${(a.tier || 'std') === t ? 'selected' : ''}>${TIER_LABEL[t]}</option>`).join('')}</select></label>
-      <label class="mini-l">Денний ліміт агента, $<input id="ag-daily" type="number" min="0" step="1" value="${esc(a.daily != null ? a.daily : 20)}" style="width:90px"></label>
-      <label class="chk"><input type="checkbox" id="ag-rev" ${a.review !== false ? 'checked' : ''}> Перехресна перевірка результату</label>
-      <label class="mini-l">Чекати відповіді людини, хв<input id="ag-wait" type="number" min="1" max="240" value="${esc(a.waitMin || 20)}" style="width:80px"></label>
-    </div>
-    <label class="chk"><input type="checkbox" id="ag-comp" ${a.computer ? 'checked' : ''}> Керувати програмами на цьому комп’ютері: мишка, клавіатура, знімки екрана (Telegram, Excel, Word, 1С та інші)</label>
-    ${a.computer ? `<div class="note">Агент працюватиме на справжньому екрані — поки він працює, не користуйтеся цим комп’ютером. ${a.platform === 'darwin' ? 'На Mac дозвольте Orbita «Універсальний доступ» і «Запис екрана» в Системних параметрах → Приватність і безпека.' : ''} Сайти агент і далі відкриває у своєму браузері — так точніше й дешевше.</div>
-      <div class="row"><button class="btn ghost small" id="ag-test">Перевірити керування</button></div>` : ''}
-    <div class="pj-note" id="ag-state">${agentStateText()}</div>
-    <div class="row" style="flex-wrap:wrap"><button class="btn ghost small" id="ag-br">Відкрити браузер агента</button><button class="btn ghost small" id="ag-fold">Робоча папка</button>${a.state === 'work' ? '<button class="btn danger small" id="ag-stop">Зупинити поточне завдання</button>' : ''}</div>
-    <div class="pj-note">Агент питає людину (власника проєкту) в чаті команди, якщо не знає, як щось зробити, і просить дозволу перед тим, як щось надіслати, опублікувати чи видалити. Оплат, покупок і паролів не робить ніколи.</div>
-    <div class="dim" style="font-size:12.5px">Потрібно, щоб агент працював у вашій CRM, пошті чи кабінеті? Відкрийте браузер агента й увійдіть туди самі — агент користуватиметься цим входом. Комп’ютер має бути увімкнений і не засинати.</div>
-  </div>`;
-}
-function skillsList() {
-  const list = Object.entries(S.skills || {}).map(([id, k]) => ({ id, ...k })).filter(k => k.text).sort((a, b) => (b.at || 0) - (a.at || 0));
-  return list.length ? list.slice(0, 80).map(k => `<div class="skill"><b>${esc(k.app || 'Загальне')}</b><span>${esc(k.text)}</span><span class="dim">${k.by === 'agent' ? 'агент навчився сам' : esc(nameOf(k.by))}</span><button class="tb" data-skdel="${esc(k.id)}" title="Видалити навичку">×</button></div>`).join('')
-    : '<div class="dim" style="font-size:13px">Поки порожньо. Агент додаватиме сюди те, чого навчився, а ви можете навчити його самі.</div>';
-}
-function bindSkills() {
-  $$('[data-skdel]').forEach(b => b.onclick = () => { if (confirm('Видалити цю навичку агента?')) hub.skillDel(b.dataset.skdel).catch(e => toast(e.message, true)); });
-}
-function skillsBox() {
-  return `<div class="box form" style="max-width:none;grid-column:1/-1">
-    <h2 style="margin:0">Навички ШІ-агента</h2>
-    <div class="note">Що агент знає про ваші програми й сайти. Він записує сюди сам, коли розібрався, як щось зробити, і коли ви відповідаєте на його питання. Спільно для всіх комп’ютерів-агентів команди.</div>
-    <div class="addrow"><input id="sk-app" placeholder="Програма або сайт: Excel, 1С, Telegram…" style="max-width:240px"><input id="sk-text" placeholder="Як це робиться: наприклад, звіти — меню «Звіти» → «Продажі», період угорі праворуч"><button class="btn" id="sk-add">Навчити</button></div>
-    <div class="skills" id="skills">${skillsList()}</div>
-  </div>`;
-}
-function bindAgent() {
-  bindSkills();
-  if ($('#sk-add')) $('#sk-add').onclick = (e) => act(e.currentTarget, async () => { const t = $('#sk-text').value.trim(); if (!t) throw new Error('Опишіть, як це робиться'); await hub.skillAdd({ app: $('#sk-app').value.trim() || 'Загальне', text: t }); $('#sk-text').value = ''; toast('Агент запам’ятав'); });
-  if (!$('#ag-on')) return;
-  const set = (d) => hub.agentSet(d).then(st => { S.agent = st; renderSettings(); }).catch(e => toast(e.message, true));
-  $('#ag-on').onchange = (e) => { if (e.target.checked && !confirm('Увімкнути режим ШІ-агента на цьому комп’ютері? Агент сам виконуватиме завдання з проєктів і витрачатиме до денного ліміту.')) { e.target.checked = false; return; } set({ on: e.target.checked }); };
-  $('#ag-tier').onchange = (e) => set({ tier: e.target.value });
-  $('#ag-daily').onchange = (e) => set({ daily: e.target.value });
-  $('#ag-rev').onchange = (e) => set({ review: e.target.checked });
-  $('#ag-wait').onchange = (e) => set({ waitMin: e.target.value });
-  $('#ag-comp').onchange = (e) => { if (e.target.checked && !confirm('Дозволити агенту керувати мишкою й клавіатурою цього комп’ютера? Поки він працює, комп’ютером користуватися не можна.')) { e.target.checked = false; return; } set({ computer: e.target.checked }); };
-  if ($('#ag-test')) $('#ag-test').onclick = (e) => act(e.currentTarget, async () => { const r = await hub.agentTest(); toast(`Працює: екран ${r.w}×${r.h}, мишка рухається`); });
-  $('#ag-br').onclick = () => hub.agentBrowser();
-  $('#ag-fold').onclick = () => hub.agentFolder();
-  if ($('#ag-stop')) $('#ag-stop').onclick = () => hub.agentStop().then(() => toast('Агент зупиниться після поточного кроку'));
-}
-
 const KEY_HELP = {
-  claude: ['Anthropic Console', 'https://platform.claude.com/settings/keys', 'sk-ant-…'],
+  claude: ['Console організації Claude Team', 'https://platform.claude.com/settings/keys', 'sk-ant-…'],
   gpt: ['OpenAI Platform', 'https://platform.openai.com/api-keys', 'sk-…'],
   gemini: ['Google AI Studio', 'https://aistudio.google.com/apikey', 'AIza…'],
 };
@@ -758,7 +681,7 @@ function keysBox() {
   const st = AI.status || { providers: {} };
   return `<div class="box form" style="max-width:none" id="keys">
     <h2 style="margin:0">Нейромережі</h2>
-    <div class="note">Ключ — це «пропуск» компанії до нейромережі, рахунок за використання приходить на компанію. Створіть по ключу в кожному кабінеті й вставте сюди. Ключі зберігаються у вашій Google Таблиці, працівники їх не бачать і не вводять.</div>
+    <div class="note">Ключ — це «пропуск» компанії до нейромережі, рахунок за використання приходить на компанію. Ключ Claude створіть в організації Console, прив’язаній до Claude Team, — тоді він працює з кредитів, що входять у підписку. Ключі GPT і Gemini оплачуються окремо, за фактом. Ключі зберігаються у вашій Google Таблиці, працівники їх не бачать і не вводять.</div>
     ${PORDER.map(p => { const s = st.providers[p] || {}; const [cab, url, ph] = KEY_HELP[p]; return `
       <div class="keyrow">
         <div class="kname"><span class="pdot" style="background:${PROV[p].color}"></span><b>${PROV[p].name}</b>
@@ -806,9 +729,6 @@ function renderSettings() {
           <div class="muted">${updateText()}</div>
           <div class="row"><button class="btn ghost" id="s-upd">Перевірити оновлення</button><button class="btn ghost" id="s-dlpage">Сторінка завантаження</button>${S.update && S.update.status === 'ready' ? '<button class="btn" id="s-upd-go">Перезапустити й оновити</button>' : ''}</div>
         </div>
-        <h2 class="set-group">ШІ-агент</h2>
-        ${agentSettings()}
-        ${skillsBox()}
         ${isAdmin() ? `
         <h2 class="set-group">Для адміністратора</h2>
         ${keysBox()}
@@ -864,10 +784,10 @@ function renderSettings() {
     $('#s-url-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ syncUrl: $('#s-url').value }); toast('Таблицю підключено'); renderSettings(); });
     if ($('#s-copy')) $('#s-copy').onclick = () => { navigator.clipboard.writeText(st.invite); toast('Код скопійовано'); };
     if ($('#s-copy-msg')) $('#s-copy-msg').onclick = () => {
-      navigator.clipboard.writeText(`Привіт! Запрошую в Orbita — робочий простір нашої команди: Claude, GPT і Gemini, які перевіряють роботу одне одного, і чат команди в одному вікні.\n\n1. Завантаж програму: ${DOWNLOAD_URL}\n2. Встанови й обери «Я працівник».\n3. Введи свою робочу пошту і цей код:\n\n${st.invite}\n\nДалі програма сама покаже короткий старт, а помічник у правому нижньому куті відповість на питання.`);
+      navigator.clipboard.writeText(`Привіт! Запрошую в Orbita — робочий простір нашої команди: перевірка роботи з Claude силами GPT і Gemini, спільні проєкти й чат команди.\n\n1. Завантаж програму: ${DOWNLOAD_URL}\n2. Встанови й обери «Я працівник».\n3. Введи свою робочу пошту і цей код:\n\n${st.invite}\n\nДалі програма сама покаже короткий старт, а помічник у правому нижньому куті відповість на питання.`);
       toast('Запрошення скопійовано');
     };
-    bindKeys(); bindAgent();
+    bindKeys();
   } else {
     $('#s-inv-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ invite: $('#s-inv').value }); toast('Код застосовано'); render(); });
   }
@@ -890,7 +810,7 @@ function render() {
   else if (c === 'ai') renderAi();
   else if (c === 'projects') renderProjects();
   else if (c === 'chat') renderChat();
-  else if (c === 'prompts') renderPrompts();
+  else if (c === 'claude') renderClaude();
   else if (c === 'subs') renderSubs();
   else if (c === 'team') renderTeam();
   else if (c === 'settings') renderSettings();
@@ -902,7 +822,7 @@ function soft() {
   renderSide();
   const c = S.state.current;
   if (c === 'chat' && $('#main .chat')) { renderChatList(); renderThread(); return; }
-  if (c === 'prompts' || c === 'guide' || c === 'ai' || c === 'projects') return;
+  if (c === 'claude' || c === 'guide' || c === 'ai' || c === 'projects') return;
   if (PAGES.includes(c) && !document.activeElement?.matches('input, textarea')) render(); else renderTop();
 }
 
@@ -914,15 +834,11 @@ hub.on('state', (s) => {
 });
 hub.on('team', (t) => { S.team = t; soft(); });
 hub.on('projects', (p) => onProjects(p));
-hub.on('agents', (a) => onAgents(a));
-hub.on('skills', (k) => { S.skills = k || {}; const el = $('#skills'); if (el) el.innerHTML = skillsList(); bindSkills(); });
-hub.on('agent', (st) => { S.agent = st; if (S.state.current === 'settings') { const el = $('#ag-state'); if (el) el.innerHTML = agentStateText(); } });
 hub.on('chat-status', (st) => { S.chat.status = st.status; S.chat.message = st.message; if (S.state.current === 'chat') renderChatList(); });
 hub.on('chat-general', (g) => { S.chat.general = g; soft(); });
 hub.on('chat-inbox', (ib) => { S.chat.inbox = ib; soft(); });
 hub.on('chat-presence', (p) => { S.chat.presence = p; soft(); });
 hub.on('chat-dm', ({ other, msgs }) => { S.chat.dms[other] = msgs; if (S.state.current === 'chat') renderThread(); });
-hub.on('chat-prompts', (p) => { S.chat.prompts = p; if (S.state.current === 'prompts' && !S.editing && !document.activeElement?.matches('input, textarea')) renderPrompts(); });
 hub.on('chat-reads', (r) => { S.chat.reads = { ...S.chat.reads, ...r }; soft(); });
 hub.on('chat-pins', (p) => { S.chat.pins = p; if (S.state.current === 'chat') renderThread(); });
 hub.on('update', (u) => { S.update = u; renderSide(); if (S.state.current === 'settings' && !document.activeElement?.matches('input, textarea')) renderSettings(); });
@@ -939,12 +855,11 @@ setInterval(() => { if (S.state.current !== 'chat') soft(); }, 60 * 1000);
   const d = await hub.init();
   Object.assign(S, { settings: d.settings, team: d.team, version: d.version });
   AI.status = d.ai || null;
-  try { S.agent = await hub.agentStatus(); } catch {}
   await initAi();
   if (isMac()) document.body.classList.add('mac');
   applyTheme();
   try { if (localStorage.getItem('aihub-collapsed')) setCollapsed(true); } catch {}
-  try { const c = await hub.chatState(); PJ.list = c.projects || {}; PJ.agents = c.agents || {}; S.skills = c.skills || {}; S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
+  try { const c = await hub.chatState(); PJ.list = c.projects || {}; S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
   try { S.update = await hub.updateState(); } catch {}
   render();
   document.activeElement?.blur();

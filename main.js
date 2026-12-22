@@ -10,19 +10,18 @@ const crypto = require('crypto');
 const { Sync } = require('./sync');
 const { Chat } = require('./chat');
 const { Ai, ORDER } = require('./ai');
-const { Agent } = require('./agent');
 const { Updater } = require('./updater');
 const updater = new Updater();
 
 const IS_MAC = process.platform === 'darwin';
 const TOPBAR_H = 52;
-const PAGES = ['home', 'ai', 'projects', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
+const PAGES = ['home', 'ai', 'projects', 'chat', 'claude', 'subs', 'team', 'settings', 'guide'];
 
 let win = null, ui = null, tray = null;
 let current = 'home';
 let settings = {};
 let teamCache = { team: [], statuses: [], usage: null, error: null, fetchedAt: null };
-let sync, chat, ai, agent;
+let sync, chat, ai;
 const startHidden = process.argv.includes('--hidden');
 
 // ---------- налаштування ----------
@@ -121,7 +120,7 @@ function attachShortcuts(wc) {
     const ctrl = input.control || input.meta;
     if (input.key === 'F1' && isSetUp()) { show('guide'); send('open-guide'); e.preventDefault(); return; }
     if (ctrl && /^[1-6]$/.test(input.key) && isSetUp()) {
-      const list = ['home', 'ai', 'projects', 'chat', 'prompts', 'guide'];
+      const list = ['home', 'ai', 'projects', 'chat', 'claude', 'guide'];
       show(list[Number(input.key) - 1]); e.preventDefault();
     } else if (ctrl && !input.shift && input.key.toLowerCase() === 'n' && isSetUp()) {
       show('ai'); send('ai-new'); e.preventDefault();
@@ -159,7 +158,6 @@ function startServices() {
   ai.loadConfig();
   ai.pullRemote();
   chat.start();
-  agent.start();
 }
 const chatBase = () => settings.chat && settings.chat.dbUrl && settings.chat.teamId ? `${settings.chat.dbUrl.replace(/\/+$/, '')}/teams/${settings.chat.teamId}` : null;
 
@@ -263,6 +261,7 @@ ipcMain.handle('ai-send', async (_e, d) => {
   bg(ai.send(d));
   return d.convId;
 });
+ipcMain.handle('ai-check', (_e, d) => { const r = ai.check(d); bg(r.done); return r.id; });
 ipcMain.handle('ai-review', (_e, d) => bg(ai.review(d)));
 ipcMain.handle('ai-revise', (_e, d) => bg(ai.revise(d)));
 ipcMain.handle('ai-synth', (_e, d) => bg(ai.synthesize(d)));
@@ -283,7 +282,7 @@ function projectContext(c) {
   const p = chat.projects[c.project]; if (!p) return '';
   const secs = Object.entries(p.sections || {}).map(([id, s]) => ({ id, ...s })).sort((a, b) => (a.order || 0) - (b.order || 0));
   const mine = secs.find(s => s.id === c.section);
-  const who = (e) => e === 'agent' ? 'ШІ-агент' : e || 'ще ніхто';
+  const who = (e) => e || 'ще ніхто';
   const others = secs.filter(s => s.id !== c.section).map(s => `- «${s.title}» (${who(s.owner)}, ${s.status || 'todo'}): ${String(s.text || '').replace(/\s+/g, ' ').slice(0, 700) || '(порожньо)'}`).join('\n');
   return `Ти працюєш у спільному проєкті команди «${p.title}».\nМета проєкту: ${p.goal || '(не вказано)'}\n` +
     (mine ? `Твоя ділянка: «${mine.title}». Поточний текст ділянки:\n${String(mine.text || '').slice(0, 30000) || '(поки порожньо)'}\n` : '') +
@@ -297,10 +296,11 @@ ipcMain.handle('proj-add-section', (_e, { id, title, owner }) => chat.addSection
 ipcMain.handle('proj-section', (_e, { id, sid, patch }) => chat.updateSection(id, sid, patch));
 ipcMain.handle('proj-del-section', (_e, { id, sid }) => chat.deleteSection(id, sid));
 ipcMain.handle('proj-editing', (_e, { id, sid, on }) => chat.setEditing(id, sid, on));
-ipcMain.handle('proj-ai', (_e, { id, sid, author, tier }) => {
-  const p = chat.projects[id] || {}; const s = (p.sections || {})[sid] || {};
-  const existing = [...ai.convs.values()].find(c => c.project === id && c.section === sid);
-  return existing || ai.create({ title: `${p.title || 'Проєкт'}: ${s.title || 'ділянка'}`, project: id, section: sid, author, tier });
+ipcMain.handle('proj-check', async (_e, { id, sid, tier }) => {
+  const p = chat.projects[id] || {}; const sec = (p.sections || {})[sid] || {};
+  if (!String(sec.text || '').trim()) throw new Error('У ділянці ще немає тексту для перевірки');
+  const r = ai.check({ title: `${p.title || 'Проєкт'}: ${sec.title || 'ділянка'}`, task: sec.task || `Ділянка «${sec.title || ''}» спільного проєкту «${p.title || ''}»`, text: sec.text, from: 'claude', tier, project: id, section: sid });
+  bg(r.done); return r.id;
 });
 // зберегти зібраний документ: Word (.doc з HTML), PDF або Markdown
 ipcMain.handle('proj-export', async (_e, { format, title, markdown, html }) => {
@@ -322,29 +322,6 @@ ipcMain.handle('proj-export', async (_e, { format, title, markdown, html }) => {
   return filePath;
 });
 
-// ---------- IPC: ШІ-агент ----------
-ipcMain.handle('agent-status', () => agent.status());
-ipcMain.handle('agent-set', (_e, d) => {
-  const cur = settings.agent || {};
-  const next = { ...cur };
-  if (typeof d.on === 'boolean') next.on = d.on;
-  if (d.daily != null && isFinite(Number(d.daily)) && Number(d.daily) >= 0) next.daily = Number(d.daily);
-  if (['econ', 'std', 'max'].includes(d.tier)) next.tier = d.tier;
-  if (typeof d.review === 'boolean') next.review = d.review;
-  if (typeof d.computer === 'boolean') next.computer = d.computer;
-  if (d.waitMin != null && Number(d.waitMin) >= 1) next.waitMin = Math.min(240, Number(d.waitMin));
-  saveSettings({ ...settings, agent: next });
-  if (next.on) { agent.start(); if (!cur.on) agent.openBrowser('https://duckduckgo.com/'); }
-  else agent.stopAll();
-  return agent.status();
-});
-ipcMain.handle('agent-browser', (_e, url) => { agent.openBrowser(url && /^https:\/\//.test(url) ? url : null); return true; });
-ipcMain.handle('agent-stop', () => { agent.stopTask(); return true; });
-ipcMain.handle('agent-test', () => agent.desk.selfTest());
-ipcMain.handle('skill-add', (_e, d) => chat.addSkill({ app: d.app, text: d.text }));
-ipcMain.handle('skill-del', (_e, id) => chat.deleteSkill(id));
-ipcMain.handle('agent-folder', () => shell.openPath(agent.status().folder));
-
 // ---------- оновлення ----------
 ipcMain.handle('update-state', () => ({ ...updater.state, enabled: updater.enabled, version: app.getVersion() }));
 ipcMain.handle('update-check', async () => { await updater.check(true); return updater.state; });
@@ -358,12 +335,9 @@ ipcMain.handle('phone-link', () => {
   const j = Buffer.from(JSON.stringify({ e: settings.email, n: settings.name || '', i: invite, ...(isAdmin() && settings.adminToken ? { a: settings.adminToken } : {}) })).toString('base64url');
   return `https://orbita-hub.github.io/app/#j=${j}`;
 });
-ipcMain.handle('chat-state', () => ({ projects: chat.projects, agents: chat.agents, skills: chat.skills, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
+ipcMain.handle('chat-state', () => ({ projects: chat.projects, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, pins: chat.pins, reads: settings.chatReads || {} }));
 ipcMain.handle('chat-react', (_e, { channel, id, emoji }) => chat.react(channel, id, emoji));
 ipcMain.handle('chat-pin', (_e, { id, on }) => chat.pin(id, on));
-ipcMain.handle('prompt-save', (_e, p) => chat.savePrompt(p));
-ipcMain.handle('prompt-delete', (_e, id) => chat.deletePrompt(id));
-ipcMain.handle('prompt-use', async (_e, { id, text }) => { chat.usePrompt(id); openInAi(text); return true; });
 ipcMain.handle('upload-file', async (_e, f) => {
   if (!sync.configured) throw new Error('Щоб надсилати файли, потрібна підключена Google Таблиця');
   const r = await sync.call('upload', { email: settings.email, name: f.name, mime: f.mime, data: f.data });
@@ -385,7 +359,7 @@ ipcMain.handle('rotate-code', async () => {
   saveSettings(next); startServices();
   return publicSettings();
 });
-// відкрити розділ «Чат із ШІ» з текстом у полі запиту
+// відкрити «Перевірку» з текстом
 function openInAi(text, opts = {}) {
   if (win) { win.show(); win.focus(); }
   show('ai');
@@ -414,7 +388,7 @@ ipcMain.handle('quick-submit', async (_e, { mode, text }) => {
   if (quick && !quick.isDestroyed()) quick.hide();
   text = String(text || '').trim(); if (!text) return false;
   if (mode === 'chat') { await chat.send({ text }); return true; }
-  openInAi(text, { send: true });
+  openInAi(text, { send: true, mode: 'check' });
   return true;
 });
 ipcMain.on('quick-close', () => { if (quick && !quick.isDestroyed()) quick.hide(); });
@@ -477,10 +451,10 @@ function createTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Відкрити Orbita', click: () => { win.show(); win.focus(); } },
     { type: 'separator' },
-    { label: 'Чат із ШІ', click: go('ai') },
+    { label: 'Перевірка', click: go('ai') },
     { label: 'Чат команди', click: go('chat') },
-    { label: 'Готові запити', click: go('prompts') },
-    { label: 'Швидкий запит…', click: () => toggleQuick() },
+    { label: 'Claude Team', click: go('claude') },
+    { label: 'Перевірити текст…', click: () => toggleQuick() },
     { label: 'Витрати', click: go('subs') },
     { label: 'Довідка', click: go('guide') },
     { type: 'separator' },
@@ -535,14 +509,8 @@ else {
     });
     chat.on('presence', (p) => send('chat-presence', p));
     chat.on('dm', (other, msgs) => send('chat-dm', { other, msgs }));
-    chat.on('prompts', (p) => send('chat-prompts', p));
     chat.on('pins', (p) => send('chat-pins', p));
-    chat.on('projects', (p) => { send('projects', p); if (agent && agent.enabled && !agent.busy) setTimeout(() => agent.tick(), 1500); });
-    chat.on('agents', (a) => send('agents', a));
-    agent = new Agent({ getSettings: () => settings, saveSettings, chat, ai, dataDir: userDir() });
-    agent.on('status', (st) => send('agent', st));
-    agent.hideApp = () => { if (win && !win.isMinimized() && !process.env.AIHUB_SHOT) win.minimize(); };
-    chat.on('skills', (k) => send('skills', k));
+    chat.on('projects', (p) => send('projects', p));
     chat.on('reads', (r) => {
       const cur = settings.chatReads || {}; let changed = false; const next = { ...cur };
       for (const [ch, ts] of Object.entries(r)) if ((cur[ch] || 0) < ts) { next[ch] = ts; changed = true; }
@@ -560,7 +528,7 @@ else {
       teamCache = f.team || teamCache;
       if (f.chat) { Object.assign(chat, f.chat); chat.status = 'online'; }
       if (f.ai) { Object.assign(ai, f.ai); ai.configAt = Date.now(); }
-      if (f.live) { chat.start(); agent.start(); }
+      if (f.live) chat.start();
     } else if (isSetUp()) {
       startServices();
       const last = readJSON(statePath(), {}).last;
@@ -575,7 +543,7 @@ else {
     app.isQuitting = true;
     if (chat && !app._offlineDone) {
       e.preventDefault(); app._offlineDone = true;
-      Promise.race([Promise.all([chat.goOffline(), ai.flushUsage(), agent.enabled && chat.cfg ? chat.req(`agents/${agent.device}`, 'PATCH', { state: 'off' }).catch(() => {}) : null]), new Promise(r => setTimeout(r, 1800))]).finally(() => app.quit());
+      Promise.race([Promise.all([chat.goOffline(), ai.flushUsage()]), new Promise(r => setTimeout(r, 1800))]).finally(() => app.quit());
     }
   });
   app.on('activate', () => { if (win) { win.show(); win.focus(); } });

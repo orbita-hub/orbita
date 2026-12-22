@@ -1,4 +1,5 @@
-// «Чат із ШІ»: Claude, GPT і Gemini напряму, перехресна перевірка й перехресне створення.
+// «Перевірка»: щоденна робота йде в Claude Team (claude.ai), а тут готовий текст перевіряють GPT і Gemini,
+// Claude виправляє за їхніми зауваженнями; плюс «Три варіанти» — перехресне створення.
 // Завантажується перед app.js; спільні функції (esc, toast, act, S, I…) бере з нього під час виклику.
 
 const PROV = {
@@ -15,7 +16,7 @@ const TIER_HINT = {
 };
 const AI = {
   list: [], conv: null, status: null, files: [], q: '', sigs: new Map(), draft: '',
-  author: lsGet('orbita-ai-author', 'claude'), tier: lsGet('orbita-ai-tier', 'std'),
+  mode: lsGet('orbita-ai-mode', 'check'), from: lsGet('orbita-ai-from', 'claude'), task: '', tier: lsGet('orbita-ai-tier', 'std'),
 };
 function lsGet(k, d) { try { return localStorage.getItem(k) || d; } catch { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
@@ -80,30 +81,34 @@ function renderAi() {
   $('#main').innerHTML = `
     <div class="aiw">
       <aside class="ai-side">
-        <button class="btn" id="ai-new">${I.plus}Нова розмова</button>
-        <input id="ai-q" class="ai-search" placeholder="Пошук розмов" value="${esc(AI.q)}">
+        <button class="btn" id="ai-new">${I.plus}Нова перевірка</button>
+        <input id="ai-q" class="ai-search" placeholder="Пошук перевірок" value="${esc(AI.q)}">
         <div class="ai-convs" id="ai-convs"></div>
       </aside>
       <section class="ai-main">
         <div class="ai-thread" id="ai-thread"></div>
         <div class="ai-comp">
-          ${!keys ? `<div class="ai-banner">${st && !st.loaded && st.error ? `Немає зв’язку з таблицею команди: ${esc(st.error)}` : isAdmin() ? 'Нейромережі ще не підключено. Додайте ключі Claude, GPT і Gemini — це 5 хвилин.' : 'Адміністратор ще не підключив нейромережі. Щойно він додасть ключі, тут усе запрацює.'}
+          ${!keys ? `<div class="ai-banner">${st && !st.loaded && st.error ? `Немає зв’язку з таблицею команди: ${esc(st.error)}` : isAdmin() ? 'Нейромережі ще не підключено. Додайте ключ Claude з організації Claude Team, а також ключі GPT і Gemini.' : 'Адміністратор ще не підключив нейромережі. Щойно він додасть ключі, тут усе запрацює.'}
             ${isAdmin() ? '<button class="btn small" id="ai-keys">Додати ключі</button>' : '<button class="btn ghost small" id="ai-reload">Перевірити ще раз</button>'}</div>` : ''}
           <div class="ai-opts">
-            <div class="seg" id="ai-author" role="radiogroup" aria-label="Хто відповідає">
-              ${PORDER.map(p => segBtn('author', p, `<span class="pdot" style="background:${PROV[p].color}"></span>${PROV[p].name}`, modelTitle(p))).join('')}
-              ${segBtn('author', 'cross', `${I.team2}Усі три`, 'Перехресне створення: три нейромережі пишуть свої варіанти, потім одна збирає найкраще')}
+            <div class="seg" id="ai-mode" role="radiogroup" aria-label="Що зробити">
+              ${segBtn('mode', 'check', `${I.spark}Перевірити текст`, 'Вставте текст із Claude — GPT і Gemini його перевірять')}
+              ${segBtn('mode', 'cross', `${I.team2}Три варіанти`, 'Перехресне створення: Claude, GPT і Gemini пишуть свої варіанти, потім один збирає найкраще')}
             </div>
             <div class="seg" id="ai-tier" role="radiogroup" aria-label="Рівень">
               ${['econ', 'std', 'max'].map(t => segBtn('tier', t, TIER_LABEL[t], TIER_HINT[t])).join('')}
             </div>
             <span class="spend" id="ai-spend">${spendText()}</span>
           </div>
+          <div class="ai-task" id="ai-taskrow" ${AI.mode === 'check' ? '' : 'hidden'}>
+            <input id="ai-task" placeholder="Яке було завдання? (необов’язково, але так перевірка точніша)" value="${esc(AI.task)}">
+            <label class="mini-l">Хто написав<select class="mini-sel" id="ai-from">${PORDER.map(p => `<option value="${p}" ${AI.from === p ? 'selected' : ''}>${PROV[p].name}</option>`).join('')}</select></label>
+          </div>
           <div class="ai-files" id="ai-files"></div>
           <div class="ai-input">
-            <button class="tb" id="ai-attach" title="Прикріпити файл: PDF, фото, текст, таблиця CSV">${I.clip}</button>
-            <textarea id="ai-text" rows="1" placeholder="${AI.author === 'cross' ? 'Завдання для всіх трьох нейромереж…' : `Запитайте ${PROV[AI.author] ? PROV[AI.author].name : 'ШІ'}…`}">${esc(AI.draft)}</textarea>
-            <button class="btn" id="ai-send" title="Надіслати (Enter)">${I.send}</button>
+            <button class="tb" id="ai-attach" title="Прикріпити вихідний файл: PDF, фото, текст, таблиця CSV">${I.clip}</button>
+            <textarea id="ai-text" rows="1" placeholder="${placeholder()}">${esc(AI.draft)}</textarea>
+            <button class="btn" id="ai-send" title="${AI.mode === 'check' ? 'Перевірити (Ctrl+Enter)' : 'Надіслати (Ctrl+Enter)'}">${I.send}</button>
             <input type="file" id="ai-file" multiple hidden accept=".pdf,.txt,.md,.csv,.json,.xml,.html,.log,.yaml,.yml,image/*">
           </div>
         </div>
@@ -115,12 +120,14 @@ function renderAi() {
   const q = $('#ai-q'); q.oninput = () => { AI.q = q.value; renderConvList(); };
   if ($('#ai-keys')) $('#ai-keys').onclick = () => { S.goKeys = true; hub.open('settings'); };
   if ($('#ai-reload')) $('#ai-reload').onclick = (e) => act(e.currentTarget, async () => { AI.status = await hub.aiReload(); renderAi(); });
-  $$('#ai-author [data-v]').forEach(b => b.onclick = () => { AI.author = b.dataset.v; lsSet('orbita-ai-author', AI.author); refreshOpts(); });
+  $$('#ai-mode [data-v]').forEach(b => b.onclick = () => { AI.mode = b.dataset.v; lsSet('orbita-ai-mode', AI.mode); refreshOpts(); });
+  $('#ai-task').oninput = (e) => { AI.task = e.target.value; };
+  $('#ai-from').onchange = (e) => { AI.from = e.target.value; lsSet('orbita-ai-from', AI.from); };
   $$('#ai-tier [data-v]').forEach(b => b.onclick = () => { AI.tier = b.dataset.v; lsSet('orbita-ai-tier', AI.tier); refreshOpts(); });
   const ta = $('#ai-text');
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(260, ta.scrollHeight) + 'px'; };
   ta.oninput = () => { AI.draft = ta.value; grow(); };
-  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendAi(); } };
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); sendAi(); } };
   ta.onpaste = (e) => {
     const fs = [...(e.clipboardData && e.clipboardData.files || [])];
     if (fs.length) { e.preventDefault(); addFiles(fs); }
@@ -136,7 +143,7 @@ function renderAi() {
   setTimeout(() => ta.focus(), 30);
 }
 function segBtn(kind, v, html, title) {
-  const on = (kind === 'author' ? AI.author : AI.tier) === v;
+  const on = (kind === 'mode' ? AI.mode : AI.tier) === v;
   return `<button data-v="${v}" class="${on ? 'on' : ''}" role="radio" aria-checked="${on}" title="${esc(title || '')}">${html}</button>`;
 }
 function modelTitle(p) {
@@ -145,10 +152,12 @@ function modelTitle(p) {
   return `${PROV[p].name}: ${['econ', 'std', 'max'].map(t => `${TIER_LABEL[t]} — ${s.models[t] || '?'}`).join('; ')}`;
 }
 function refreshOpts() {
-  $$('#ai-author [data-v]').forEach(b => { const on = b.dataset.v === AI.author; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  $$('#ai-mode [data-v]').forEach(b => { const on = b.dataset.v === AI.mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  const tr = $('#ai-taskrow'); if (tr) tr.hidden = AI.mode !== 'check';
   $$('#ai-tier [data-v]').forEach(b => { const on = b.dataset.v === AI.tier; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  const ta = $('#ai-text'); if (ta) ta.placeholder = AI.author === 'cross' ? 'Завдання для всіх трьох нейромереж…' : `Запитайте ${PROV[AI.author].name}…`;
+  const ta = $('#ai-text'); if (ta) ta.placeholder = placeholder();
 }
+function placeholder() { return AI.mode === 'check' ? 'Вставте сюди текст, який написав Claude (або будь-хто інший), і натисніть Ctrl+Enter' : 'Завдання для всіх трьох нейромереж… (Ctrl+Enter — надіслати)'; }
 function spendText() {
   const st = AI.status; if (!st || !st.loaded) return '';
   const lim = st.daily ? ` з $${st.daily}` : '';
@@ -164,12 +173,12 @@ function renderConvList() {
   for (const c of list) { const k = dayLabel(c.updated); (groups[k] = groups[k] || []).push(c); }
   el.innerHTML = list.length ? Object.entries(groups).map(([k, cs]) => `<div class="ai-day">${esc(k)}</div>${cs.map(c => `
     <button class="ai-conv ${AI.conv && AI.conv.id === c.id ? 'on' : ''}" data-c="${esc(c.id)}"><span class="pdot" style="background:${(PROV[c.author] || PROV.claude).color}"></span><span class="t">${esc(c.title)}</span></button>`).join('')}`).join('')
-    : `<div class="dim" style="padding:12px 6px;font-size:13px">${q ? 'Нічого не знайдено' : 'Тут з’являться ваші розмови з ШІ. Вони синхронізуються з телефоном.'}</div>`;
+    : `<div class="dim" style="padding:12px 6px;font-size:13px">${q ? 'Нічого не знайдено' : 'Тут з’являться ваші перевірки. Вони синхронізуються з телефоном.'}</div>`;
   $$('[data-c]', el).forEach(b => b.onclick = () => openConv(b.dataset.c));
 }
 async function openConv(id) {
   AI.conv = await hub.aiGet(id);
-  if (AI.conv) { AI.author = AI.conv.author || AI.author; AI.tier = AI.conv.tier || AI.tier; }
+  if (AI.conv) AI.tier = AI.conv.tier || AI.tier;
   AI.sigs.clear();
   if (S.state.current !== 'ai') return hub.open('ai');
   renderConvList(); refreshOpts(); renderAiThread(true);
@@ -229,16 +238,16 @@ function renderAiThread(force) {
 function aiWelcome() {
   const ok = okProviders();
   return `<div class="ai-welcome">
-    <h1>Чат із ШІ</h1>
-    <p class="lead">Оберіть, хто відповідає — Claude, GPT чи Gemini, — і напишіть завдання. Під кожною відповіддю є кнопка <b>«Надіслати на перевірку»</b>: дві інші нейромережі перевірять роботу, а автор виправить її за їхніми зауваженнями.</p>
+    <h1>Перевірка</h1>
+    <p class="lead">Пишете й працюєте ви в <b>Claude</b> — у застосунку чи на claude.ai за підпискою Claude Team. Коли текст важливий, вставте його сюди: <b>GPT і Gemini</b> незалежно знайдуть помилки й поставлять оцінку, а Claude виправить за їхніми зауваженнями.</p>
     <div class="ai-how">
-      <div><span class="n">1</span><b>Відповідь</b><span>Одна нейромережа виконує завдання.</span></div>
-      <div><span class="n">2</span><b>Перевірка</b><span>Дві інші шукають помилки й ставлять оцінку.</span></div>
-      <div><span class="n">3</span><b>Виправлення</b><span>Автор переробляє з урахуванням зауважень.</span></div>
+      <div><span class="n">1</span><b>Вставте текст</b><span>Відповідь із Claude, лист, договір, звіт.</span></div>
+      <div><span class="n">2</span><b>Перевірка</b><span>GPT і Gemini шукають помилки й ставлять оцінку.</span></div>
+      <div><span class="n">3</span><b>Виправлення</b><span>Claude переробляє з урахуванням слушних зауважень.</span></div>
     </div>
-    <p class="muted">Режим <b>«Усі три»</b> — перехресне створення: три нейромережі пишуть свої варіанти одночасно, а потім одна збирає з них найкращий.</p>
+    <p class="muted">Режим <b>«Три варіанти»</b> — перехресне створення: Claude, GPT і Gemini пишуть свої варіанти одночасно, а потім один збирає з них найкращий.</p>
     ${ok.length ? `<div class="dim" style="font-size:13px">Підключено: ${ok.map(p => PROV[p].name).join(', ')}.</div>` : ''}
-    <div class="box task-box" style="margin-top:18px"><h2>Що потрібно зробити?</h2><div id="ai-tasks"></div></div>
+    <div class="row" style="margin-top:16px"><button class="btn ghost" data-href="https://claude.ai/new">${I.spark}Відкрити Claude</button></div>
   </div>`;
 }
 function provHead(x, extra = '') {
@@ -259,15 +268,15 @@ function itemHtml(it, c) {
       <div class="bubble">${esc(it.text).replace(/\n/g, '<br>')}</div></div>`;
   }
   if (it.kind === 'answer') {
-    const label = it.label === 'revision' ? '<span class="chip violet">Виправлена версія</span>' : it.label === 'synthesis' ? '<span class="chip violet">Зібрано з трьох</span>' : '';
+    const label = it.label === 'imported' ? '<span class="chip">Вставлений текст</span>' : it.label === 'revision' ? '<span class="chip violet">Виправлена версія</span>' : it.label === 'synthesis' ? '<span class="chip violet">Зібрано з трьох</span>' : '';
     const done = it.status === 'done' || it.status === 'stopped';
     const reviewed = c.items.some(x => x.kind === 'reviews' && x.of === it.id);
     return `<div class="ai-a card" data-item="${esc(it.id)}">${provHead(it, label)}${bodyHtml(it)}
       <div class="af">
         ${it.status === 'streaming' ? `<button class="btn ghost small" data-stop>Зупинити</button>` : ''}
         ${done ? `<button class="btn small ${reviewed ? 'ghost' : ''}" data-review="${esc(it.id)}" title="Дві інші нейромережі перевірять цю відповідь">${reviewed ? 'Перевірити ще раз' : 'Надіслати на перевірку'}</button>
-          <button class="btn ghost small" data-copy="${esc(it.id)}">Копіювати</button>${c.project ? `<button class="btn ghost small" data-ins="${esc(it.id)}">Вставити в ділянку</button>` : ''}` : ''}
-        ${it.status === 'error' || done ? `<button class="btn ghost small" data-retry="${esc(it.id)}">${it.status === 'error' ? 'Спробувати ще раз' : 'Інакше'}</button>` : ''}
+          <button class="btn ghost small" data-copy="${esc(it.id)}">Копіювати</button>${c.section ? `<button class="btn ghost small" data-ins="${esc(it.id)}">Вставити в ділянку</button>` : ''}` : ''}
+        ${it.label !== 'imported' && (it.status === 'error' || done) ? `<button class="btn ghost small" data-retry="${esc(it.id)}">${it.status === 'error' ? 'Спробувати ще раз' : 'Інакше'}</button>` : ''}
         <span class="grow"></span>${it.cost ? `<span class="dim cost" title="Вартість цієї відповіді">${money(it.cost)}</span>` : ''}
       </div></div>`;
   }
@@ -276,7 +285,7 @@ function itemHtml(it, c) {
     const ok = it.list.some(r => r.status === 'done');
     const hasFix = c.items.some(x => x.kind === 'answer' && x.label === 'revision' && c.items.indexOf(x) === c.items.indexOf(it) + 1);
     return `<div class="ai-rv" data-item="${esc(it.id)}">
-      <div class="rv-title">Перевірка відповіді ${esc(PROV[it.ofProvider] ? PROV[it.ofProvider].name : '')}</div>
+      <div class="rv-title">${(c.items.find(x => x.id === it.of) || {}).label === 'imported' ? 'Перевірка тексту' : 'Перевірка відповіді ' + esc(PROV[it.ofProvider] ? PROV[it.ofProvider].name : '')}</div>
       <div class="rv-grid">${it.list.map(r => `<div class="card">${provHead(r)}${bodyHtml(r)}</div>`).join('')}</div>
       <div class="af">${done && ok && !hasFix ? `<button class="btn small" data-revise="${esc(it.id)}">Виправити з урахуванням зауважень</button>` : ''}
         ${!done ? '<button class="btn ghost small" data-stop>Зупинити</button>' : ''}<span class="grow"></span>
@@ -302,7 +311,6 @@ function bindThread(root) {
   const c = AI.conv;
   $$('[data-href]', root).forEach(a => a.onclick = (e) => { e.preventDefault(); hub.openLink(a.dataset.href); });
   $$('.copy-code', root).forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.previousElementSibling.textContent); toast('Код скопійовано'); });
-  if ($('#ai-tasks', root)) renderTaskPicker($('#ai-tasks', root));
   if (!c) return;
   const item = (id) => c.items.find(i => i.id === id);
   $$('[data-stop]', root).forEach(b => b.onclick = () => hub.aiStop(c.id));
@@ -361,26 +369,26 @@ async function sendAi() {
   const text = ta.value.trim();
   if (!text && !AI.files.length) return;
   if (!anyKey()) return toast(isAdmin() ? 'Спершу додайте ключі нейромереж у Налаштуваннях' : 'Адміністратор ще не підключив нейромережі', true);
-  const mode = AI.author === 'cross' ? 'cross' : 'single';
-  const author = mode === 'cross' ? (AI.conv && AI.conv.author !== 'cross' ? AI.conv.author : 'claude') : AI.author;
-  if (mode === 'single' && !okProviders().includes(author)) return toast(`${PROV[author].name} ще не підключено. Оберіть іншу нейромережу`, true);
   const files = AI.files; AI.files = []; renderFiles();
   ta.value = ''; AI.draft = ''; ta.style.height = 'auto';
   try {
-    const id = await hub.aiSend({ convId: AI.conv && AI.conv.id, text, files, author, tier: AI.tier, mode });
-    if (!AI.conv || AI.conv.id !== id) { AI.conv = await hub.aiGet(id); AI.sigs.clear(); renderAiThread(true); renderConvList(); }
+    let id;
+    if (AI.mode === 'check') { id = await hub.aiCheck({ text, task: AI.task, files, from: AI.from, tier: AI.tier }); AI.task = ''; const ti = $('#ai-task'); if (ti) ti.value = ''; }
+    else id = await hub.aiSend({ text, files, author: 'claude', tier: AI.tier, mode: 'cross' });
+    AI.conv = await hub.aiGet(id); AI.sigs.clear(); renderAiThread(true); renderConvList();
   } catch (e) { toast(e.message, true); ta.value = text; AI.draft = text; AI.files = files; renderFiles(); }
 }
-// текст ззовні (готові запити, шаблони, швидкий запит)
+// текст ззовні (швидкий виклик)
 async function composeAi(d) {
-  if (d.author) AI.author = d.author;
+  if (d.mode) AI.mode = d.mode;
+  if (d.task != null) AI.task = d.task;
   if (d.tier) AI.tier = d.tier;
   if (d.fresh !== false) { AI.conv = null; AI.sigs.clear(); }
   AI.draft = d.text || '';
   if (S.state.current !== 'ai') { S.state.current = 'ai'; }
   renderAi();
   const ta = $('#ai-text');
-  if (ta && d.text) { const i = ta.value.indexOf('['); ta.focus(); if (i >= 0) ta.setSelectionRange(i, ta.value.indexOf(']', i) + 1); }
+  if (ta && d.text) ta.focus();
   if (d.send) sendAi();
 }
 

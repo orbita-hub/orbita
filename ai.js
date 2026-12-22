@@ -428,6 +428,23 @@ class Ai extends EventEmitter {
     }
     return c.id;
   }
+  // Перевірка готового тексту (наприклад, відповіді з claude.ai): текст стає відповіддю автора,
+  // а дві інші нейромережі одразу його рецензують. Повертає id розмови й обіцянку завершення.
+  check({ title, task, text, files, from = 'claude', tier, project, section }) {
+    text = String(text || '').trim();
+    if (!text) throw new Error('Вставте текст, який треба перевірити');
+    if (!PROVIDERS[from]) from = 'claude';
+    tier = this.checkLimit(tier || 'std');
+    if (!ORDER.some(p => p !== from && this.keys[p])) throw new Error('Для перевірки потрібна ще хоча б одна підключена нейромережа (GPT або Gemini)');
+    const c = this.create({ author: from, tier, project, section });
+    task = String(task || '').trim();
+    c.title = (title || task || text).replace(/\s+/g, ' ').slice(0, 70);
+    const saved = (files || []).map(f => this.saveFile(f));
+    c.items.push({ id: uid(), kind: 'user', text: task || 'Перевір цей текст: чи немає помилок, неточностей і чи можна зробити краще.', files: saved, ts: Date.now(), by: this.getSettings().email });
+    const a = { id: uid(), kind: 'answer', label: 'imported', provider: from, tier, model: from === 'claude' ? 'claude.ai' : '', text, status: 'done', cost: 0, ts: Date.now() };
+    c.items.push(a); this.changed(c, true);
+    return { id: c.id, done: this.review({ convId: c.id, answerId: a.id }) };
+  }
   // Повторити відповідь (той самий автор або інший)
   async retry({ convId, itemId, provider }) {
     const c = this.convs.get(convId); if (!c) return;
